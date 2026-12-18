@@ -25,6 +25,8 @@ locale and falls back to English. Scoped packs are not duplicate entries in the
 language selector; the matching reviewed visitor pack supplies that entry.
 
 `curator.en.json` holds the retained advanced curator navigation/home/detail copy;
-it is not a visitor locale pack. Remaining advanced forms/validation text is
-legacy English. Moving those forms into resources is a follow-up. Put all new
+it is not a visitor locale pack. The advanced document search form also reads
+its labels from `curator.en.json` (`search_*` keys). The unused legacy content
+screen and its edit modal were removed rather than translated. Messages written
+by the Django API (validation and error text) are still English. Put all new
 interface copy in resources.
