@@ -137,6 +137,29 @@ class CuratorIntegrityTests(TestCase):
         self.assertEqual(result['success_count'], 1, result)
         self.assertTrue(Content.objects.filter(title='Rooted import').exists())
 
+    def test_metadata_values_search_by_field_name_part_exact_name_and_ids(self):
+        other = MetadataType.objects.create(name='Language')
+        maize = Metadata.objects.create(type=self.kind, name='Maize storage')
+        Metadata.objects.create(type=self.kind, name='Irrigation')
+        Metadata.objects.create(type=other, name='Maize (Chichewa)')
+        values = Metadata.objects.filter(type=self.kind).count()
+
+        def names(**params):
+            response = self.client.get('/api/metadata/', {'page': 1, 'size': 20, **params})
+            self.assertEqual(response.status_code, 200, response.content)
+            return [item['name'] for item in response.json()['data']['results']]
+        self.assertEqual(names(type=self.kind.pk, q='maize'), ['Maize storage'])
+        self.assertEqual(len(names(type=self.kind.pk)), values)
+        self.assertEqual(names(type=self.kind.pk, name='MAIZE STORAGE'), ['Maize storage'])
+        self.assertEqual(names(type=self.kind.pk, name='Maize'), [])
+        self.assertEqual(sorted(names(ids='%s,%s' % (maize.pk, self.tag.pk))), ['Maize storage', 'original metadata'])
+        self.assertEqual(len(names()), Metadata.objects.count())
+        page = self.client.get('/api/metadata/', {'type': self.kind.pk, 'page': 1, 'size': 1}).json()['data']
+        self.assertEqual((len(page['results']), page['count']), (1, values))
+        for params in ({'ids': 'x'}, {'type': 'Keywords'}, {'ids': ','.join(['1'] * 501)}):
+            with self.subTest(params=params):
+                self.assertEqual(self.client.get('/api/metadata/', params).status_code, 400)
+
     def test_export_rejects_absolute_traversal_and_unsafe_version_paths_before_writes(self):
         escape = self.root / 'outside'
         for number in (str(escape), '../outside', '.', '..', 'bad/child', 'bad\\child', 'a' * 161):

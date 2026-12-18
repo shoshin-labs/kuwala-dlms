@@ -53,9 +53,9 @@ Add reviewed Chichewa, Swahili, Zulu and French visitor packs. Move remaining
 curator form/validation and backend error copy into resources without translating
 document attribution. Test long labels with speakers. Membership/counts load the
 selected version's lightweight folder tree and counts; document lists use bounded
-server pagination and subtree search. Metadata choices load only when opening an
-editor. For larger metadata vocabularies, add paginated autocomplete rather than
-fetching every metadata value for that editor.
+server pagination and subtree search. The document editor loads field names and the
+document's own values, then searches each field's values on the server as the
+curator types (`/api/metadata/?type=&q=`), so vocabulary size does not slow it.
 
 ## Protected central library and downloads
 

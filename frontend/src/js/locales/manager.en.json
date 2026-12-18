@@ -214,6 +214,8 @@
     "index_job_cancel_requested": "Stopping search rebuild",
     "index_job_cancelled": "Search rebuild cancelled",
     "index_cancel_job": "Cancel rebuild",
+    "metadata_searching": "Searching…",
+    "metadata_search_error": "Values could not be loaded. Close and try again.",
     "index_cancelling": "Cancelling…",
     "index_cancelled_notice": "Search rebuild cancelled before it started.",
     "index_cancel_requested_notice": "Asked the worker to stop. The last completed search stays in place.",

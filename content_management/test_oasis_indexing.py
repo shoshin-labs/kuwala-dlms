@@ -334,8 +334,11 @@ class PrivateIndexingTests(TestCase):
         queued.state = 'running'
         queued.save(update_fields=['state'])
         with patch('content_management.management.commands.run_oasis_index_jobs.run_command', return_value='Synthetic process output'), \
-             patch('content_management.management.commands.run_oasis_index_jobs.run_probe', side_effect=cancel_late):
+             patch('content_management.management.commands.run_oasis_index_jobs.run_probe', side_effect=cancel_late), \
+             patch.object(OasisIndexJob.objects, 'select_for_update', wraps=OasisIndexJob.objects.select_for_update) as lock:
             execute_job(queued)
+        # The final check locks the job row itself, whatever its state.
+        lock.assert_called_once_with()
         queued.refresh_from_db()
         self.assertEqual(queued.state, 'cancelled')
         self.assertIsNone(queued.receipt)

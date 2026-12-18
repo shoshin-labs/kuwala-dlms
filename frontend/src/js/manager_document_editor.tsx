@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Dialog,
   DialogActions,
@@ -38,7 +38,66 @@ interface Props {
   onSave: (draft: DocumentDraft) => Promise<void>;
   onCreateType: (name: string) => Promise<SerializedMetadataType>;
   onCreateMetadata: (type: number, name: string) => Promise<SerializedMetadata>;
+  onSearchMetadata: (type: number, text: string) => Promise<SerializedMetadata[]>;
   onCreateSection: (parent: number, name: string) => Promise<CatalogueFolder>;
+}
+// Searches one field's values on the server as the curator types, so the
+// editor never has to load a whole metadata vocabulary.
+export function MetadataField(props: {
+  type: SerializedMetadataType;
+  selected: SerializedMetadata[];
+  disabled: boolean;
+  onSearch: (type: number, text: string) => Promise<SerializedMetadata[]>;
+  onChange: (selected: SerializedMetadata[]) => void;
+}) {
+  const s = useManagerStrings();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [results, setResults] = useState<SerializedMetadata[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    let current = true;
+    setLoading(true);
+    setFailed(false);
+    const timer = setTimeout(() => {
+      props.onSearch(props.type.id, text)
+        .then((found) => { if (current) setResults(found); })
+        .catch(() => { if (current) { setResults([]); setFailed(true); } })
+        .finally(() => { if (current) setLoading(false); });
+    }, text ? 250 : 0);
+    return () => { current = false; clearTimeout(timer); };
+  }, [open, text, props.type.id]);
+  const options = [...props.selected, ...results.filter(
+    (value) => !props.selected.some((chosen) => chosen.id === value.id))];
+  return (
+    <Autocomplete
+      multiple
+      disabled={props.disabled}
+      open={open}
+      onOpen={() => setOpen(true)}
+      onClose={() => setOpen(false)}
+      options={options}
+      value={props.selected}
+      loading={loading}
+      filterOptions={(values) => values}
+      inputValue={text}
+      onInputChange={(_event, value, reason) => { if (reason !== "reset") setText(value); }}
+      getOptionLabel={(value) => value.name}
+      getOptionSelected={(a, b) => a.id === b.id}
+      renderTags={() => null}
+      loadingText={s("metadata_searching")}
+      noOptionsText={failed ? s("metadata_search_error") : s("no_options")}
+      openText={s("open_options")}
+      closeText={s("close_options")}
+      clearText={s("clear_values")}
+      onChange={(_event, selected) => props.onChange(selected)}
+      renderInput={(params) => (
+        <TextField {...params} label={props.type.name} variant="outlined" />
+      )}
+    />
+  );
 }
 export default function DocumentEditor(props: Props) {
   const s = useManagerStrings();
@@ -73,6 +132,10 @@ export default function DocumentEditor(props: Props) {
   const [metadataBusy, setMetadataBusy] = useState(false);
   const [metadataError, setMetadataError] = useState("");
   const [placementBusy, setPlacementBusy] = useState(false);
+  const [known, setKnown] = useState<SerializedMetadata[]>(props.metadata);
+  const remember = (values: SerializedMetadata[]) =>
+    setKnown((current) => [...current, ...values.filter(
+      (value) => !current.some((item) => item.id === value.id))]);
   const locked = busy || metadataBusy || placementBusy;
   function field<K extends keyof DocumentDraft>(
     key: K,
@@ -124,6 +187,7 @@ export default function DocumentEditor(props: Props) {
     setMetadataError("");
     try {
       const value = await props.onCreateMetadata(valueType, newValue.trim());
+      remember([value]);
       setDraft((current) => ({
         ...current,
         metadata: Array.from(new Set([...current.metadata, value.id])),
@@ -300,41 +364,25 @@ export default function DocumentEditor(props: Props) {
             )}
             <div className="manager-metadata-grid">
               {props.types.map((type) => {
-                const options = props.metadata
-                  .filter((value) => value.type === type.id)
+                const values = known
+                  .filter((value) => value.type === type.id && draft.metadata.includes(value.id))
                   .sort((a, b) => a.name.localeCompare(b.name));
-                const values = options.filter((value) =>
-                  draft.metadata.includes(value.id),
-                );
                 return (
                   <div className="manager-metadata-field" key={type.id}>
-                    <Autocomplete
-                      multiple
+                    <MetadataField
+                      type={type}
+                      selected={values}
                       disabled={locked}
-                      options={options}
-                      value={values}
-                      getOptionLabel={(value) => value.name}
-                      getOptionSelected={(a, b) => a.id === b.id}
-                      renderTags={() => null}
-                      noOptionsText={s("no_options")}
-                      openText={s("open_options")}
-                      closeText={s("close_options")}
-                      clearText={s("clear_values")}
-                      onChange={(_event, selected) =>
+                      onSearch={props.onSearchMetadata}
+                      onChange={(selected) => {
+                        remember(selected);
                         field("metadata", [
                           ...draft.metadata.filter(
-                            (id) => !options.some((option) => option.id === id),
+                            (id) => !values.some((value) => value.id === id),
                           ),
                           ...selected.map((value) => value.id),
-                        ])
-                      }
-                      renderInput={(params) => (
-                        <TextField
-                          {...params}
-                          label={type.name}
-                          variant="outlined"
-                        />
-                      )}
+                        ]);
+                      }}
                     />
                     {values.length > 0 && (
                       <div className="manager-metadata-values">
