@@ -120,12 +120,38 @@ export function loadDocumentPage(
     }),
   );
 }
-export async function loadEditorReferences() {
+export const METADATA_SEARCH_SIZE = 20;
+// The editor only needs field names and the values already on the document;
+// other values are searched per field as the curator types.
+export async function loadEditorReferences(selected: number[] = []) {
   const [metadata, types] = await Promise.all([
-    allPages<SerializedMetadata>("/api/metadata/"),
+    loadMetadataByIds(selected),
     allPages<SerializedMetadataType>("/api/metadata_types/"),
   ]);
   return { metadata, types };
+}
+export async function loadMetadataByIds(ids: number[]): Promise<SerializedMetadata[]> {
+  const unique = Array.from(new Set(ids));
+  const chunks: number[][] = [];
+  for (let index = 0; index < unique.length; index += 100)
+    chunks.push(unique.slice(index, index + 100));
+  const pages = await Promise.all(chunks.map((chunk) =>
+    allPages<SerializedMetadata>(`/api/metadata/?ids=${chunk.join(",")}`)));
+  return ([] as SerializedMetadata[]).concat(...pages);
+}
+export async function searchMetadata(
+  type: number,
+  text: string,
+  { exact = false } = {},
+): Promise<SerializedMetadata[]> {
+  const url = new URL(appUrl("/api/metadata/"));
+  url.searchParams.set("type", String(type));
+  if (text.trim()) url.searchParams.set(exact ? "name" : "q", text.trim());
+  url.searchParams.set("page", "1");
+  url.searchParams.set("size", String(METADATA_SEARCH_SIZE));
+  const data = await request(url.toString());
+  if (!Array.isArray(data?.results)) throw new Error(english.strings.invalid_response);
+  return data.results;
 }
 export function docTitle(document: ManagedDocument) {
   return document.display_title || document.title || document.file_name;

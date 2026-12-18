@@ -1,6 +1,7 @@
 from rest_framework import viewsets, permissions, views
 from rest_framework import status
 from rest_framework.response import Response
+from rest_framework.exceptions import ValidationError
 from rest_framework.decorators import action, api_view, renderer_classes
 from content_management.models import (
     Content, Metadata, MetadataType, LibLayoutImage, LibraryVersion,
@@ -258,6 +259,38 @@ class MetadataViewSet(StandardDataView, viewsets.ModelViewSet):
     queryset = Metadata.objects.all()
     serializer_class = MetadataSerializer
     pagination_class = PageNumberSizePagination
+
+    def get_queryset(self):
+        """Let editors search one field's values instead of loading them all.
+
+        ``type`` limits to one metadata type, ``q`` matches part of a name,
+        ``name`` matches a whole name (any case) and ``ids`` fetches chosen
+        values. Without these the legacy unfiltered list is unchanged.
+        """
+        queryset = super().get_queryset()
+        if self.action != 'list':
+            return queryset
+        params = self.request.query_params
+        if not any(key in params for key in ('type', 'q', 'name', 'ids')):
+            return queryset
+        if 'ids' in params:
+            try:
+                ids = [int(value) for value in params['ids'].split(',') if value.strip()]
+            except ValueError:
+                raise ValidationError({'ids': 'Use comma-separated value IDs.'})
+            if len(ids) > 500:
+                raise ValidationError({'ids': 'Request at most 500 values at once.'})
+            queryset = queryset.filter(pk__in=ids)
+        if 'type' in params:
+            try:
+                queryset = queryset.filter(type_id=int(params['type']))
+            except ValueError:
+                raise ValidationError({'type': 'Use a metadata field ID.'})
+        if params.get('name', '').strip():
+            queryset = queryset.filter(name__iexact=params['name'].strip()[:500])
+        if params.get('q', '').strip():
+            queryset = queryset.filter(name__icontains=params['q'].strip()[:200])
+        return queryset.order_by('name', 'id')
 
     @action(methods=['get'], detail=True)
     def get(self, request, pk=None):

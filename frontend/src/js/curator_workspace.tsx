@@ -32,6 +32,7 @@ import {
   documentEndpoint,
   loadDocumentPage,
   loadEditorReferences,
+  searchMetadata,
   loadTree,
   loadManager,
   originalUrl,
@@ -370,12 +371,13 @@ export default function CuratorWorkspace() {
     setReferencesReady(false);
     setRevision((value) => value + 1);
   }
-  async function prepareEditor() {
+  async function prepareEditor(item: ManagedDocument | null) {
     const attempt = ++editorAttempt.current;
+    setReferencesReady(false);
     setReferencesLoading(true);
     setReferencesError("");
     try {
-      const references = await loadEditorReferences();
+      const references = await loadEditorReferences(item?.metadata || []);
       if (attempt === editorAttempt.current) {
         setData((current) => current && { ...current, ...references });
         setReferencesReady(true);
@@ -391,7 +393,7 @@ export default function CuratorWorkspace() {
   function openEditor(item: ManagedDocument | null) {
     setEditor(item);
     setNotice("");
-    if (!referencesReady) prepareEditor();
+    prepareEditor(item);
   }
   function closeEditor() {
     editorAttempt.current++;
@@ -418,7 +420,7 @@ export default function CuratorWorkspace() {
     type: number,
     valueName: string,
   ): Promise<SerializedMetadata> {
-    const existing = data!.metadata.find(
+    const existing = (await searchMetadata(type, valueName, { exact: true })).find(
       (item) => item.type === type && item.name === valueName,
     );
     if (existing) return existing;
@@ -1013,6 +1015,7 @@ export default function CuratorWorkspace() {
           onSave={saveDocument}
           onCreateType={createType}
           onCreateMetadata={createMetadata}
+          onSearchMetadata={searchMetadata}
           onCreateSection={createSection}
         />
       )}
@@ -1037,7 +1040,7 @@ export default function CuratorWorkspace() {
                 <button
                   className="manager-button"
                   disabled={referencesLoading}
-                  onClick={prepareEditor}
+                  onClick={() => prepareEditor(editor ?? null)}
                 >
                   {s("retry")}
                 </button>

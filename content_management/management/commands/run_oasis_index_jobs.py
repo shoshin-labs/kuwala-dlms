@@ -99,7 +99,9 @@ def execute_job(job):
         job.diagnostics = str(exc)[-16000:]
     with transaction.atomic():
         # A cancel that lands after the last check still wins over the result.
-        if OasisIndexJob.objects.select_for_update().filter(pk=job.pk, state='cancel_requested').exists():
+        # Lock the row by key, then read it, so a concurrent cancel on a
+        # row-locking database cannot slip between this check and the save.
+        if OasisIndexJob.objects.select_for_update().only('state').get(pk=job.pk).state == 'cancel_requested':
             job.state, job.receipt = 'cancelled', None
             job.diagnostics = 'Cancelled by a curator while running; the partial private draft was abandoned.'
         job.finished_on = timezone.now()
