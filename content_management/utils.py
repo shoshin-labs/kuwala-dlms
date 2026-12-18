@@ -4,7 +4,7 @@ import os
 import re
 import shutil
 import time
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from django.core.exceptions import ValidationError, MultipleObjectsReturned
 from django.core.files import File
@@ -25,6 +25,49 @@ from django.conf import settings
 from dlms.private_paths import checked_directory, checked_path
 
 
+def checked_import_folder(value):
+    """Return the real server folder a batch import may read originals from.
+
+    The curator is reachable remotely behind staff login, so a typed server
+    path must not let a staff session copy arbitrary readable files (service
+    secrets, databases, other operators' data) into the catalogue. Device
+    installs confine batch imports to OASIS_BULK_IMPORT_ROOT.
+    """
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError('Enter the server folder that holds the PDFs.')
+    folder = Path(value.strip())
+    if not folder.is_absolute() or '..' in folder.parts or '\x00' in value:
+        raise ValueError('Enter an absolute server folder without parent traversal.')
+    real = Path(os.path.realpath(folder))
+    root = getattr(settings, 'OASIS_BULK_IMPORT_ROOT', None)
+    if root:
+        real_root = Path(os.path.realpath(root))
+        if not real.is_relative_to(real_root):
+            raise ValueError('Put the PDFs in a folder inside %s before importing.' % root)
+    for protected in (settings.MEDIA_ROOT, settings.CONTENTS_ROOT, settings.BUILDS_ROOT):
+        if protected and real.is_relative_to(Path(os.path.realpath(protected))):
+            raise ValueError("Import from a staging folder, not from the catalogue's own storage.")
+    if not real.is_dir():
+        raise ValueError('The server folder does not exist.')
+    return real
+
+
+def checked_import_file(folder, value):
+    """Return a regular file named by a spreadsheet row, inside folder."""
+    name = value if isinstance(value, str) else ''
+    parts = PurePosixPath(name).parts
+    if (not name.strip() or name.startswith('/') or '\\' in name or '\x00' in name
+            or '..' in parts or (len(name) > 1 and name[1] == ':')):
+        raise ValueError('File Name must be a plain path inside the import folder.')
+    candidate = folder / name
+    real = Path(os.path.realpath(candidate))
+    if candidate.is_symlink() or not real.is_relative_to(folder):
+        raise ValueError('File Name must not leave the import folder or use links.')
+    if not real.is_file():
+        raise ValueError('file does not exist')
+    return real
+
+
 class ContentSheetUtil:
 
     def upload_sheet_contents(self, sheet_contents, placement=None):
@@ -40,12 +83,14 @@ class ContentSheetUtil:
             main_path = sheet_contents.get("content_path")
             # if path is provided, add content
             if main_path:
+                import_folder = checked_import_folder(main_path)
                 for each_content in content_data:
                     # if the actual file is not uploaded, don't upload its metadata
-                    file_path = os.path.join(main_path, each_content.get("File Name"))
-                    if os.path.exists(file_path) is not True:
+                    try:
+                        file_path = str(checked_import_file(import_folder, each_content.get("File Name")))
+                    except ValueError as error:
                         unsuccessful_uploads.append({'file_name': each_content.get("File Name"),
-                                                     'error': 'file does not exist'})
+                                                     'error': str(error)})
                         continue
                     else:
                         try:

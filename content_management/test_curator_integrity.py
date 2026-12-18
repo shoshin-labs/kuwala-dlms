@@ -101,6 +101,42 @@ class CuratorIntegrityTests(TestCase):
         self.assertFalse(item.duplicatable)
         self.assertEqual(set(item.libraryfolder_set.values_list('pk', flat=True)), {self.folder.pk})
 
+    def test_batch_import_rows_cannot_read_files_outside_the_typed_folder(self):
+        source = self.root / 'import'
+        source.mkdir()
+        secret = self.root / 'secret.pdf'
+        secret.write_bytes(sample_pdf('Outside synthetic secret fixture'))
+        (source / 'linked.pdf').symlink_to(secret)
+        (source / 'folder.pdf').mkdir()
+        rows = [{'Title': 'Escape %d' % index, 'File Name': name} for index, name in enumerate(
+            ('../secret.pdf', str(secret), 'linked.pdf', 'folder.pdf', '', 'a\\b.pdf', None, 'missing.pdf'))]
+        result = self.spreadsheet(rows, content_path=str(source),
+            catalogue_version=self.version.pk, folder_ids=[self.folder.pk])
+        self.assertEqual(result['success_count'], 0)
+        self.assertEqual(len(result['unsuccessful_uploads']), len(rows))
+        self.assertFalse(Content.objects.filter(title__startswith='Escape').exists())
+
+    def test_batch_import_folder_must_be_inside_the_configured_root(self):
+        allowed = self.root / 'imports'
+        (allowed / 'batch').mkdir(parents=True)
+        (allowed / 'batch' / 'ok.pdf').write_bytes(sample_pdf('Allowed synthetic import fixture'))
+        outside = self.root / 'elsewhere'
+        outside.mkdir()
+        (outside / 'ok.pdf').write_bytes(sample_pdf('Outside synthetic import fixture'))
+        (allowed / 'escape').symlink_to(outside, target_is_directory=True)
+        row = {'Title': 'Rooted import', 'File Name': 'ok.pdf'}
+        placement = {'catalogue_version': self.version.pk, 'folder_ids': [self.folder.pk]}
+        with override_settings(OASIS_BULK_IMPORT_ROOT=str(allowed)):
+            for folder in (outside, allowed / 'escape', self.originals, allowed / 'batch' / '..' / '..' / 'elsewhere', 'relative/batch'):
+                with self.subTest(folder=str(folder)):
+                    response = self.client.post('/api/content_bulk_add/', {
+                        'sheet_data': json.dumps([row]), 'content_path': str(folder), **placement}, format='json')
+                    self.assertEqual(response.status_code, 400, response.content)
+                    self.assertFalse(Content.objects.filter(title='Rooted import').exists())
+            result = self.spreadsheet([row], content_path=str(allowed / 'batch'), **placement)
+        self.assertEqual(result['success_count'], 1, result)
+        self.assertTrue(Content.objects.filter(title='Rooted import').exists())
+
     def test_export_rejects_absolute_traversal_and_unsafe_version_paths_before_writes(self):
         escape = self.root / 'outside'
         for number in (str(escape), '../outside', '.', '..', 'bad/child', 'bad\\child', 'a' * 161):

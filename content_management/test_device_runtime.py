@@ -45,7 +45,7 @@ class DeviceConfigurationTests(SimpleTestCase):
             's = runpy.run_path(%r); ' % str(source or REPOSITORY / 'dlms/device_settings.py')
             + action
             + 'print(json.dumps({"debug":s["DEBUG"],"database":s["DATABASES"]["default"]["NAME"],'
-              '"media":s["MEDIA_ROOT"],"builds":s["BUILDS_ROOT"],"indexing":s["OASIS_INDEXING_STATE_ROOT"],'
+              '"media":s["MEDIA_ROOT"],"builds":s["BUILDS_ROOT"],"indexing":s["OASIS_INDEXING_STATE_ROOT"],"imports":s["OASIS_BULK_IMPORT_ROOT"],'
               '"static":s["STATIC_ROOT"],"curator":s["OASIS_CURATOR_ENABLED"],"loopback":s["OASIS_LOOPBACK_ONLY"],'
               '"authentication_required":s["OASIS_REQUIRE_CURATOR_AUTH"],"admin_origin":s["OASIS_DEVICE_ADMIN_ORIGIN"],'
               '"admin_public_origin":s["OASIS_DEVICE_ADMIN_PUBLIC_ORIGIN"],"allowed_hosts":s["ALLOWED_HOSTS"],'
@@ -70,7 +70,7 @@ class DeviceConfigurationTests(SimpleTestCase):
         self.assertEqual(config['admin_public_origin'], '')
         self.assertNotIn('manage.kuwala.space', config['allowed_hosts'])
         self.assertEqual(config['database'], str(self.data / 'catalogue.sqlite3'))
-        for key, relative in (('media', 'media'), ('builds', 'builds'), ('indexing', 'indexing')):
+        for key, relative in (('media', 'media'), ('builds', 'builds'), ('indexing', 'indexing'), ('imports', 'imports')):
             self.assertEqual(config[key], str(self.data / relative))
         self.assertEqual(config['static'], str(REPOSITORY / 'collected-static'))
 
