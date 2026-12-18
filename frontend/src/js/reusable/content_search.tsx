@@ -67,7 +67,7 @@ export default class ContentSearch extends Component<ContentSearchProps, Content
         } = props
 
         this.columns = [
-            {name: "actions", title: "Actions", getCellValue: (display_row: any) => (
+            {name: "actions", title: strings.search_column_actions, getCellValue: (display_row: any) => (
                 <ActionPanel
                     row={display_row}
                     editFn={on_edit === undefined ? undefined : () => on_edit(display_row)}
@@ -75,10 +75,10 @@ export default class ContentSearch extends Component<ContentSearchProps, Content
                     addFn={on_add === undefined ? undefined : () => on_add(display_row)}
                 />
             )},
-            {name: "title", title: "Title"},
-            {name: "description", title: "Description"},
-            {name: "published_year", title: "Year of Publication"},
-            {name: "file_name", title: "File Name"}
+            {name: "title", title: strings.search_column_title},
+            {name: "description", title: strings.search_column_description},
+            {name: "published_year", title: strings.search_column_published_year},
+            {name: "file_name", title: strings.search_column_file_name}
         ]
 
         this.update_state = update_state.bind(this)
@@ -105,7 +105,7 @@ export default class ContentSearch extends Component<ContentSearchProps, Content
                             <Grid item xs={12} sm={6} md={4}>
                                 <TextField
                                     fullWidth
-                                    label={"Title"}
+                                    label={strings.search_title}
                                     value={contents_api.state.search.title}
                                     onChange={(evt) => {
                                         evt.persist()
@@ -118,7 +118,7 @@ export default class ContentSearch extends Component<ContentSearchProps, Content
                             <Grid item xs={12} sm={6} md={4}>
                                 <TextField
                                     fullWidth
-                                    label={"Display Title"}
+                                    label={strings.search_display_title}
                                     value={contents_api.state.search.display_title}
                                     onChange={(evt) => {
                                         evt.persist()
@@ -131,7 +131,7 @@ export default class ContentSearch extends Component<ContentSearchProps, Content
                             <Grid item xs={12} sm={6} md={4}>
                                 <TextField
                                     fullWidth
-                                    label={"Filename"}
+                                    label={strings.search_filename}
                                     value={contents_api.state.search.file_name}
                                     onChange={(evt) => {
                                         evt.persist()
@@ -144,7 +144,7 @@ export default class ContentSearch extends Component<ContentSearchProps, Content
                             <Grid item xs={12} sm={6} md={4}>
                                 <TextField
                                     fullWidth
-                                    label={"Copyright Notes"}
+                                    label={strings.search_copyright_notes}
                                     value={contents_api.state.search.copyright_notes}
                                     onChange={(evt) => {
                                         evt.persist()
@@ -157,7 +157,7 @@ export default class ContentSearch extends Component<ContentSearchProps, Content
                             <Grid item xs={12} sm={6} md={3}>
                                 <TextField
                                     fullWidth
-                                    label={"Years From"}
+                                    label={strings.search_years_from}
                                     value={contents_api.state.search.years_from === null ?
                                         "" : contents_api.state.search.years_from}
                                     InputProps={{inputProps: {min: 0, max: 2100}}}
@@ -174,7 +174,7 @@ export default class ContentSearch extends Component<ContentSearchProps, Content
                             <Grid item xs={12} sm={6} md={3}>
                                 <TextField
                                     fullWidth
-                                    label={"Years To"}
+                                    label={strings.search_years_to}
                                     value={contents_api.state.search.years_to === null ?
                                         "" : contents_api.state.search.years_to}
                                     InputProps={{inputProps: {min: 0, max: 2100}}}
@@ -191,7 +191,7 @@ export default class ContentSearch extends Component<ContentSearchProps, Content
                             <Grid item xs={12} sm={6} md={3}>
                                 <TextField
                                     fullWidth
-                                    label={"Filesize From (MB)"}
+                                    label={strings.search_filesize_from}
                                     value={contents_api.state.search.file_size_from === null ?
                                         "" : contents_api.state.search.file_size_from}
                                     InputProps={{inputProps: {min: 0, max: 1000000000000}}}
@@ -208,7 +208,7 @@ export default class ContentSearch extends Component<ContentSearchProps, Content
                             <Grid item xs={12} sm={6} md={3}>
                                 <TextField
                                     fullWidth
-                                    label={"Filesize To (MB)"}
+                                    label={strings.search_filesize_to}
                                     value={contents_api.state.search.file_size_to === null ?
                                         "" : contents_api.state.search.file_size_to}
                                     InputProps={{inputProps: {min: 0, max: 1000000000000}}}
@@ -227,7 +227,7 @@ export default class ContentSearch extends Component<ContentSearchProps, Content
                                     variant={"inline"}
                                     format={"MM/dd/yyyy"}
                                     value={contents_api.state.search.reviewed_from}
-                                    label={"Reviewed From"}
+                                    label={strings.search_reviewed_from}
                                     onChange={value => {
                                         contents_api.update_search_state(draft => {
                                             draft.reviewed_from = value
@@ -240,7 +240,7 @@ export default class ContentSearch extends Component<ContentSearchProps, Content
                                     variant={"inline"}
                                     format={"MM/dd/yyyy"}
                                     value={contents_api.state.search.reviewed_to}
-                                    label={"Reviewed To"}
+                                    label={strings.search_reviewed_to}
                                     onChange={value => {
                                         contents_api.update_search_state(draft => {
                                             draft.reviewed_to = value
@@ -253,11 +253,11 @@ export default class ContentSearch extends Component<ContentSearchProps, Content
                                     {!this.props.versions_api ? 
                                         <FormControl>
 
-                                        <InputLabel id="Active_id" style={{alignSelf: "center"}}>Active</InputLabel>
+                                        <InputLabel id="Active_id" style={{alignSelf: "center"}}>{strings.search_active}</InputLabel>
                                         <Select
                                             labelId="Active_id"
                                             style={{alignSelf: "bottom"}}
-                                            label={"Active"}
+                                            label={strings.search_active}
                                             value={contents_api.state.search.active}
                                             onChange={(event) => {
                                                 contents_api.update_search_state(draft => {
@@ -265,17 +265,17 @@ export default class ContentSearch extends Component<ContentSearchProps, Content
                                                 })
                                             }}
                                         >
-                                            <MenuItem value={"all"}>All</MenuItem>
-                                            <MenuItem value={"active"}>Active</MenuItem>
-                                            <MenuItem value={"inactive"}>Inactive</MenuItem>
+                                            <MenuItem value={"all"}>{strings.search_all}</MenuItem>
+                                            <MenuItem value={"active"}>{strings.search_active_only}</MenuItem>
+                                            <MenuItem value={"inactive"}>{strings.search_inactive}</MenuItem>
                                         </Select></FormControl> : <></>
                                     }
                                     <FormControl style={{marginLeft: "1em"}}>
-                                        <InputLabel id="Duplicatable_id" style={{alignSelf: "center"}}>Duplicatable</InputLabel>
+                                        <InputLabel id="Duplicatable_id" style={{alignSelf: "center"}}>{strings.search_duplicatable}</InputLabel>
                                         <Select
                                             labelId="Duplicatable_id"
                                             style={{alignSelf: "bottom"}}
-                                            label={"Duplicatable"}
+                                            label={strings.search_duplicatable}
                                             value={contents_api.state.search.duplicatable}
                                             onChange={(event) => {
                                                 contents_api.update_search_state(draft => {
@@ -283,9 +283,9 @@ export default class ContentSearch extends Component<ContentSearchProps, Content
                                                 })
                                             }}
                                         >
-                                            <MenuItem value={"all"}>All</MenuItem>
-                                            <MenuItem value={"yes"}>Duplicatable</MenuItem>
-                                            <MenuItem value={"no"}>Non-Duplicatable</MenuItem>
+                                            <MenuItem value={"all"}>{strings.search_all}</MenuItem>
+                                            <MenuItem value={"yes"}>{strings.search_duplicatable_only}</MenuItem>
+                                            <MenuItem value={"no"}>{strings.search_not_duplicatable}</MenuItem>
                                         </Select>
                                     </FormControl>
                                 </Container>

@@ -49,9 +49,9 @@ publish it to Oasis.
 
 ## Localisation and scale
 
-Add reviewed Chichewa, Swahili, Zulu and French visitor packs. Move remaining
-curator form/validation and backend error copy into resources without translating
-document attribution. Test long labels with speakers. Membership/counts load the
+Add reviewed Chichewa, Swahili, Zulu and French visitor packs. Curator interface copy
+is in resources; Django API validation/error messages remain English and would
+need gettext catalogues. Do not translate document attribution. Test long labels with speakers. Membership/counts load the
 selected version's lightweight folder tree and counts; document lists use bounded
 server pagination and subtree search. The document editor loads field names and the
 document's own values, then searches each field's values on the server as the
