@@ -11,7 +11,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from content_management.models import LibraryVersion, OasisIndexJob
-from content_management.oasis_indexing import job_root, preflight, run_probe, staging_base
+from content_management.oasis_indexing import ACTIVE_JOB_STATES, job_root, preflight, run_probe, staging_base
 from dlms.private_paths import checked_directory, checked_path, require_disjoint
 from dlms.library_limits import MAX_MANIFEST_BYTES
 
@@ -149,7 +149,7 @@ class Command(BaseCommand):
             snapshot, receipt, paths = validated_snapshot(config, source, manifest, records, probe.get('model_digest'))
             with transaction.atomic():
                 LibraryVersion.objects.select_for_update().get(pk=version.pk)
-                if OasisIndexJob.objects.filter(catalogue_version=version.pk, state__in=('queued', 'running')).exists():
+                if OasisIndexJob.objects.filter(catalogue_version=version.pk, state__in=ACTIVE_JOB_STATES).exists():
                     raise ValueError('A catalogue indexing job is already queued or running.')
                 for existing in OasisIndexJob.objects.filter(catalogue_version=version.pk, state='succeeded',
                                                             profile='hybrid', manifest_sha256=digest):

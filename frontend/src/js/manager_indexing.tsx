@@ -20,7 +20,7 @@ type ArtifactState =
 type Artifact = { state: ArtifactState; reason?: string };
 type IndexJob = {
   id: string;
-  state: "queued" | "running" | "succeeded" | "failed";
+  state: "queued" | "running" | "cancel_requested" | "succeeded" | "failed" | "cancelled";
   profile?: string;
   diagnostics?: unknown;
   created_on?: string;
@@ -74,9 +74,13 @@ type ContextValue = {
   notice: string;
   refresh: () => void;
   open: (target: IndexTarget) => void;
+  cancelJob: (job: IndexJob) => Promise<void>;
+  cancelling: boolean;
 };
 const IndexContext = createContext<ContextValue | null>(null);
-const activeJob = (job: IndexJob) =>
+export const activeJob = (job: Pick<IndexJob, "state">) =>
+  job.state === "queued" || job.state === "running" || job.state === "cancel_requested";
+export const cancellableJob = (job: Pick<IndexJob, "state">) =>
   job.state === "queued" || job.state === "running";
 function diagnostics(value: unknown): string {
   if (typeof value === "string") return value;
@@ -138,6 +142,7 @@ export function IndexingProvider({
   const [submitting, setSubmitting] = useState(false);
   const [jobError, setJobError] = useState("");
   const [notice, setNotice] = useState("");
+  const [cancelling, setCancelling] = useState(false);
   const sourceRevision = useRef(revision);
   const documentQuery = documentIds.join(",");
   useEffect(() => {
@@ -195,6 +200,20 @@ export function IndexingProvider({
     setJobError("");
     setNotice("");
   };
+  async function cancelJob(job: IndexJob) {
+    if (!cancellableJob(job) || cancelling) return;
+    setCancelling(true);
+    setError("");
+    try {
+      await request(`/api/oasis/index-jobs/${encodeURIComponent(job.id)}/cancel/`, "POST", {});
+      setNotice(s(job.state === "queued" ? "index_cancelled_notice" : "index_cancel_requested_notice"));
+    } catch (failure) {
+      setNotice(`${s("index_cancel_error")} ${failure instanceof Error ? failure.message : ""}`);
+    } finally {
+      setCancelling(false);
+      refresh();
+    }
+  }
   async function queue(event: React.FormEvent) {
     event.preventDefault();
     if (!target || !eligible(snapshot, target)) return;
@@ -221,7 +240,7 @@ export function IndexingProvider({
   }
   return (
     <IndexContext.Provider
-      value={{ snapshot, checking, error, notice, refresh, open }}
+      value={{ snapshot, checking, error, notice, refresh, open, cancelJob, cancelling }}
     >
       {children}
       {target && (
@@ -336,7 +355,7 @@ export function IndexingProvider({
 }
 export function IndexingSummary() {
   const s = useManagerStrings();
-  const { snapshot, checking, error, notice, refresh } = useIndexing();
+  const { snapshot, checking, error, notice, refresh, cancelJob, cancelling } = useIndexing();
   const job = snapshot?.jobs.find(activeJob) || snapshot?.jobs[0];
   const config = snapshot?.configuration;
   let compactStatus = "";
@@ -401,6 +420,15 @@ export function IndexingSummary() {
               role={job.state === "failed" ? "alert" : "status"}
             >
               <strong>{s("index_job_" + job.state)}</strong>
+              {cancellableJob(job) && (
+                <button
+                  className="manager-text-button"
+                  disabled={cancelling}
+                  onClick={() => cancelJob(job)}
+                >
+                  {cancelling ? s("index_cancelling") : s("index_cancel_job")}
+                </button>
+              )}
               {job.started_on && (
                 <span>
                   {s("index_started", {

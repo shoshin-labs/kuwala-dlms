@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import sys
+import time
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
@@ -275,6 +276,74 @@ class PrivateIndexingTests(TestCase):
         self.assertNotEqual(prior, job_root(queued))
         self.assertTrue((job_root(queued) / 'bundles' / self.version.version_number / 'solarspell.db').is_file())
         self.assertFalse(self.snapshot()['configuration']['worker_active'])
+
+    def cancel(self, job):
+        return self.client.post('/api/oasis/index-jobs/%s/cancel/' % job.pk, {}, format='json')
+
+    def test_queued_job_cancels_at_once_frees_the_catalogue_and_never_runs(self):
+        job = OasisIndexJob.objects.get(pk=self.post_job(document_id=self.first.id).json()['data']['id'])
+        self.assertEqual(self.post_job(document_id=self.first.id).status_code, 409)
+        response = self.cancel(job)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['data']['state'], 'cancelled')
+        with patch('content_management.management.commands.run_oasis_index_jobs.execute_job') as execute:
+            call_command('run_oasis_index_jobs', once=True, stdout=StringIO())
+            execute.assert_not_called()
+        job.refresh_from_db()
+        self.assertEqual(job.state, 'cancelled')
+        self.assertIsNotNone(job.finished_on)
+        self.assertEqual(self.cancel(job).status_code, 409)
+        self.assertEqual(self.post_job(document_id=self.first.id).status_code, 201)
+
+    def test_running_job_stops_between_commands_and_keeps_the_prior_ready_draft(self):
+        ready = self.ready_job()
+        queued = OasisIndexJob.objects.get(pk=self.post_job().json()['data']['id'])
+        queued.state = 'running'
+        queued.save(update_fields=['state'])
+        self.assertEqual(self.cancel(queued).json()['data']['state'], 'cancel_requested')
+        self.assertEqual(self.post_job().status_code, 409)
+        with patch('content_management.management.commands.run_oasis_index_jobs.run_command') as command:
+            execute_job(queued)
+            command.assert_not_called()
+        queued.refresh_from_db()
+        ready.refresh_from_db()
+        self.assertEqual(queued.state, 'cancelled')
+        self.assertIsNone(queued.receipt)
+        self.assertEqual(ready.state, 'succeeded')
+
+    def test_cancel_during_station_command_terminates_it(self):
+        queued = OasisIndexJob.objects.get(pk=self.post_job().json()['data']['id'])
+        queued.state = 'running'
+        queued.save(update_fields=['state'])
+        job_root(queued).mkdir(parents=True)
+        from content_management.management.commands import run_oasis_index_jobs as worker
+        config = operator_config()
+        OasisIndexJob.objects.filter(pk=queued.pk).update(state='cancel_requested')
+        began = time.monotonic()
+        with self.assertRaises(worker.JobCancelled):
+            worker.run_command([sys.executable, '-c', 'import time; time.sleep(30)'], config, queued, 'sleep')
+        self.assertLess(time.monotonic() - began, 10)
+
+    def test_cancel_after_the_last_check_still_wins_and_worker_restart_settles_it(self):
+        queued = OasisIndexJob.objects.get(pk=self.post_job().json()['data']['id'])
+        receipt = self.ready_job().receipt
+
+        def cancel_late(*args, **kwargs):
+            OasisIndexJob.objects.filter(pk=queued.pk).update(state='cancel_requested')
+            return {'receipt': receipt}
+        queued.state = 'running'
+        queued.save(update_fields=['state'])
+        with patch('content_management.management.commands.run_oasis_index_jobs.run_command', return_value='Synthetic process output'), \
+             patch('content_management.management.commands.run_oasis_index_jobs.run_probe', side_effect=cancel_late):
+            execute_job(queued)
+        queued.refresh_from_db()
+        self.assertEqual(queued.state, 'cancelled')
+        self.assertIsNone(queued.receipt)
+        stranded = OasisIndexJob.objects.create(catalogue_version=self.version.id, state='cancel_requested',
+                                                documents=[], manifest={}, manifest_sha256='0' * 64)
+        call_command('run_oasis_index_jobs', once=True, stdout=StringIO())
+        stranded.refresh_from_db()
+        self.assertEqual(stranded.state, 'cancelled')
 
     def test_incomplete_validated_snapshot_cannot_be_marked_succeeded(self):
         queued = OasisIndexJob.objects.get(pk=self.post_job().json()['data']['id'])

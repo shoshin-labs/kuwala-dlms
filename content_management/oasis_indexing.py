@@ -13,7 +13,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import status, viewsets
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.exceptions import ValidationError
 
 from content_management.models import Content, LibraryFolder, LibraryVersion, OasisIndexJob
@@ -22,6 +22,8 @@ from content_management.standardize_format import build_response
 from dlms.private_paths import checked_directory, checked_path, require_disjoint
 from dlms.library_limits import MAX_MANIFEST_BYTES, MAX_PDF_BYTES
 
+# A job asked to stop still holds the catalogue until the worker confirms it.
+ACTIVE_JOB_STATES = ('queued', 'running', 'cancel_requested')
 CONFIG_FIELDS = ('root', 'python', 'manifest', 'model', 'base_url', 'dependency_path')
 # Match the station importer; it still validates every original/review.
 
@@ -396,7 +398,7 @@ def indexing_status(request):
     except ValueError as exc:
         configuration['blocked_reason'] = str(exc)
     jobs = list(OasisIndexJob.objects.filter(catalogue_version=version.id).defer('receipt', 'manifest')[:10])
-    active_job = next((job for job in jobs if job.state in ('queued', 'running')), None)
+    active_job = next((job for job in jobs if job.state in ACTIVE_JOB_STATES), None)
     ready = OasisIndexJob.objects.filter(catalogue_version=version.id, state='succeeded').first()
     receipt, artifact_error = None, None
     if ready is not None:
@@ -475,6 +477,28 @@ class OasisIndexJobViewSet(viewsets.ViewSet):
         from rest_framework.generics import get_object_or_404
         return build_response(serialize_job(get_object_or_404(OasisIndexJob, pk=pk), detail=True))
 
+    @action(methods=['post'], detail=True)
+    def cancel(self, request, pk=None):
+        """Stop a queued job at once, or ask the worker to stop a running one.
+
+        Cancelling only abandons a private draft; it never touches a station
+        active root or a previously verified draft.
+        """
+        from rest_framework.generics import get_object_or_404
+        with transaction.atomic():
+            job = get_object_or_404(OasisIndexJob.objects.select_for_update(), pk=pk)
+            if job.state == 'queued':
+                job.state, job.finished_on = 'cancelled', timezone.now()
+                job.diagnostics = 'Cancelled by a curator before the worker started it.'
+                job.save(update_fields=['state', 'finished_on', 'diagnostics'])
+            elif job.state == 'running':
+                job.state = 'cancel_requested'
+                job.save(update_fields=['state'])
+            elif job.state != 'cancel_requested':
+                return build_response(status=status.HTTP_409_CONFLICT, success=False,
+                                      error={'blocked_reason': 'Only a queued or running job can be cancelled.'})
+        return build_response(serialize_job(job))
+
     def create(self, request):
         version = selected_version(request.data.get('catalogue_version'))
         profile = request.data.get('profile', 'lexical')
@@ -512,7 +536,7 @@ class OasisIndexJobViewSet(viewsets.ViewSet):
             if maintenance_requested():
                 return build_response(status=status.HTTP_409_CONFLICT, success=False,
                                       error={'blocked_reason': 'Private indexing is paused for device maintenance.'})
-            if OasisIndexJob.objects.filter(catalogue_version=version.id, state__in=('queued', 'running')).exists():
+            if OasisIndexJob.objects.filter(catalogue_version=version.id, state__in=ACTIVE_JOB_STATES).exists():
                 return build_response(status=status.HTTP_409_CONFLICT, success=False, error={'blocked_reason': 'An indexing job is already queued or running for this catalogue.'})
             manifest = probe['manifest']
             digest = hashlib.sha256(json.dumps(manifest, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
