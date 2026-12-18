@@ -45,9 +45,10 @@ preview now verifies Nomic against labelled synthetic fixtures. Preserve origina
 unavailable states rather than exposing testing manifests or labelling keyword
 fallback as AI.
 
-Upstream export and bulk filesystem import trust a local curator. Validate
-filenames, archive/version paths, rights/source records and release artifacts
-before remote access. Export creates a local build; it does not activate or
+Export version paths, ZIP library transfers and batch spreadsheet imports are
+now fenced (batch originals must be staged under the device `imports` folder).
+Rights/source records and release artifacts still need validation before wider
+remote access. Export creates a local build; it does not activate or
 publish it to Oasis.
 
 ## Localisation and scale

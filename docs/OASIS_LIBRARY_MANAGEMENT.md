@@ -96,7 +96,13 @@ The batch spreadsheet importer applies its selected placements to every new
 file. Use separate batches when documents need different placements. Its curator
 API validates selection before any file is imported and rechecks/locks folders
 before reporting each record successful. A blank original-file folder updates
-existing metadata only and preserves existing membership. Legacy single-file
+existing metadata only and preserves existing membership.
+On the device the original-file folder must sit inside
+`$OASIS_DEVICE_DATA_ROOT/imports` (for example
+`/opt/oasis-library/data/imports/2026-12-farming`). Each spreadsheet `File Name`
+must be a plain path inside that folder; absolute paths, `..`, links and
+folders outside the staging root are rejected, so a remote staff session cannot
+copy other readable server files into the catalogue. Legacy single-file
 forms are retained in source/API for compatibility, while the modern workspace
 provides the single and batch import UI. Advanced tools keeps metadata, versions,
 assets, modules and export tools.

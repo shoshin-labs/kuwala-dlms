@@ -53,7 +53,7 @@ try:
     DEVICE_DATA_ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
     if DEVICE_DATA_ROOT.stat().st_mode & 0o077:
         raise ValueError('Device data root must be private to its operator account (mode 0700).')
-    for relative in ('media/contents', 'builds', 'indexing/jobs', 'logs'):
+    for relative in ('media/contents', 'builds', 'imports', 'indexing/jobs', 'logs'):
         checked_directory(DEVICE_DATA_ROOT / relative, 'Device state directory', create=True)
     for filename in ('catalogue.sqlite3', 'catalogue.sqlite3-wal', 'catalogue.sqlite3-shm', 'catalogue.sqlite3-journal', 'logs/device.log'):
         path = checked_path(DEVICE_DATA_ROOT / filename, 'Device state file')
@@ -133,6 +133,8 @@ CONTENTS_URL = OASIS_DEVICE_BASE_PATH + '/media/contents/'
 BUILDS_ROOT = str(DEVICE_DATA_ROOT / 'builds')
 BUILDS_URL = OASIS_DEVICE_BASE_PATH + '/builds/'
 OASIS_INDEXING_STATE_ROOT = str(DEVICE_DATA_ROOT / 'indexing')
+# Batch spreadsheet imports may only read originals staged under this folder.
+OASIS_BULK_IMPORT_ROOT = str(DEVICE_DATA_ROOT / 'imports')
 OASIS_INDEXING_PROTECTED_ROOTS = ('/opt/kuwala',)
 OASIS_CURATOR_ENABLED = True
 OASIS_SYNTHETIC_FIXTURES = False

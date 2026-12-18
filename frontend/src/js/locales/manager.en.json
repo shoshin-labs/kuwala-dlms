@@ -256,7 +256,7 @@
     "new_section_assignment_help": "The new section will be created here and selected for this document. It remains in the catalogue if you cancel the document form.",
     "bulk_upload_title": "Import documents and metadata",
     "bulk_file_location": "Folder containing originals",
-    "bulk_file_location_help": "Leave blank to update existing document metadata only; existing library and section memberships will be preserved.",
+    "bulk_file_location_help": "Absolute server folder holding the PDFs. On the box it must be inside the data folder's imports directory. Leave blank to update existing document metadata only; existing library and section memberships will be preserved.",
     "bulk_metadata_file": "Metadata spreadsheet",
     "bulk_add_files": "Import files",
     "bulk_loading": "Loading file import…",

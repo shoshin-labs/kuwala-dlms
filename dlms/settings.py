@@ -132,6 +132,9 @@ STATICFILES_DIRS = []  # frontend is an installed app; its static/ directory is 
 # Existing authentication is unchanged. Curator UI is enabled only by the
 # explicitly private, loopback-only preview configuration.
 OASIS_CURATOR_ENABLED = False
+# None keeps legacy/preview batch imports unconfined by folder; each row is still
+# fenced inside the typed folder. Device settings set a staging root.
+OASIS_BULK_IMPORT_ROOT = None
 OASIS_SYNTHETIC_FIXTURES = False
 OASIS_LOOPBACK_ONLY = False
 
