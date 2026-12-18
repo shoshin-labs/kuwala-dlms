@@ -16,16 +16,28 @@ from content_management.oasis_indexing import heartbeat, job_root, maintenance_r
 from content_management.utils import LibraryBuildUtil
 
 
+class JobCancelled(Exception):
+    """A curator asked to stop this job while it was running."""
+
+
+def check_cancelled(job):
+    if OasisIndexJob.objects.filter(pk=job.pk, state='cancel_requested').exists():
+        raise JobCancelled()
+
+
 def run_command(command, config, job, label):
     log = job_root(job) / (label + '.log')
     environment = station_environment(config)
     timeout = min(3600, max(15, int(os.environ.get('OASIS_INDEXING_JOB_TIMEOUT', '1800'))))
     with log.open('wb') as output:
         process = subprocess.Popen(command, cwd=config['root'], env=environment, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
-        began = time.monotonic()
+        began = checked = time.monotonic()
         try:
             while process.poll() is None:
                 heartbeat()
+                if time.monotonic() - checked >= 1:
+                    checked = time.monotonic()
+                    check_cancelled(job)
                 if time.monotonic() - began > timeout:
                     raise ValueError('Existing station command exceeded the private job time limit.')
                 if log.stat().st_size > 4 * 1024 * 1024:
@@ -58,17 +70,20 @@ def execute_job(job):
         root.mkdir(parents=True, exist_ok=False, mode=0o700)
         manifest = root / 'reviewed-manifest.json'
         manifest.write_text(json.dumps(job.manifest, sort_keys=True, ensure_ascii=False, separators=(',', ':')))
+        check_cancelled(job)
         bundles = root / 'bundles'
         with override_settings(BUILDS_ROOT=str(bundles)):
             result = LibraryBuildUtil(version.id).build_library()
         if result.get('result') != 'success':
             raise ValueError('Private export failed: ' + result.get('error', 'unknown export error'))
         bundle = bundles / version.version_number
+        check_cancelled(job)
         draft = root / 'draft'
         draft.mkdir(mode=0o700)
         diagnostics.append(run_command([str(config['python']), '-B', '-m', 'scripts.import_pdf_library', '--bundle', str(bundle), '--manifest', str(manifest), '--destination', str(draft)], config, job, 'import'))
         if job.profile == 'hybrid':
             diagnostics.append(run_command([str(config['python']), '-B', '-m', 'scripts.index_pdf_vectors', '--root', str(draft), '--model', config['model'], '--base-url', config['base_url'], '--keep-alive', '0'], config, job, 'vectors'))
+        check_cancelled(job)
         receipt = run_probe(config, root=draft)['receipt']
         if {(item['document_id'], item['filename'], item['sha256']) for item in receipt['documents']} != {(doc['document_id'], doc['filename'], doc['sha256']) for doc in job.documents}:
             raise ValueError('Validated draft does not match the exact queued originals.')
@@ -76,11 +91,19 @@ def execute_job(job):
             raise ValueError('Existing station validators did not confirm complete requested indexes.')
         job.state, job.receipt = 'succeeded', receipt
         job.diagnostics = 'Validated private draft only; no publication or active library changes.\n' + '\n'.join(diagnostics)[-14000:]
+    except JobCancelled:
+        job.state, job.receipt = 'cancelled', None
+        job.diagnostics = 'Cancelled by a curator while running; the partial private draft was abandoned.'
     except Exception as exc:
         job.state = 'failed'
         job.diagnostics = str(exc)[-16000:]
-    job.finished_on = timezone.now()
-    job.save(update_fields=['state', 'receipt', 'diagnostics', 'finished_on'])
+    with transaction.atomic():
+        # A cancel that lands after the last check still wins over the result.
+        if OasisIndexJob.objects.select_for_update().filter(pk=job.pk, state='cancel_requested').exists():
+            job.state, job.receipt = 'cancelled', None
+            job.diagnostics = 'Cancelled by a curator while running; the partial private draft was abandoned.'
+        job.finished_on = timezone.now()
+        job.save(update_fields=['state', 'receipt', 'diagnostics', 'finished_on'])
 
 
 class Command(BaseCommand):
@@ -98,6 +121,7 @@ class Command(BaseCommand):
             except BlockingIOError:
                 raise CommandError('A private indexing worker is already running.')
             OasisIndexJob.objects.filter(state='running').update(state='failed', finished_on=timezone.now(), diagnostics='Worker stopped before draft validation completed. Submit a new job.')
+            OasisIndexJob.objects.filter(state='cancel_requested').update(state='cancelled', finished_on=timezone.now(), diagnostics='Cancelled by a curator; the worker stopped before finishing.')
             try:
                 while True:
                     maintenance_nonce = maintenance_request()

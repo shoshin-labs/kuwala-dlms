@@ -23,10 +23,10 @@ offline chunk loading.
 The curator workspace loads separately from visitors. Further bundle reduction
 should remove redundant modules. Browserslist’s compatibility dataset remains old.
 
-The isolated preview runs pinned Django 5.2/DRF 3.16. Legacy `requirements.txt`
-remains for upstream provenance/configuration. A maintained deployment migration
-needs PostgreSQL driver/configuration, runtime checks, static/media serving and
-existing operator-data testing. Neither dependency set is a public deployment recipe.
+The isolated preview runs pinned Django 5.2/DRF 3.16 and the device runs
+`requirements-device.lock.txt` on SQLite. Legacy `requirements.txt` remains only for
+upstream provenance. A PostgreSQL/public deployment recipe is no longer planned:
+the central library lives in kuwala-station (18 Dec 2026).
 
 ## Publication and access
 
@@ -37,13 +37,9 @@ approval. Loopback restriction alone is a development boundary. Published reader
 versions without staging/private authoring metadata. Upload and active flags
 do not establish approval; recorded review does not certify expert advice.
 
-Connect visitor PDF-text and semantic search to an explicitly approved immutable
-release. The current search adapter is restricted to private curator drafts and
-reuses the existing station providers. Verify semantic retrieval with the intended
-installed local model and real reviewed corpus before enabling it. The workstation
-preview now verifies Nomic against labelled synthetic fixtures. Preserve original/page attribution and honest
-unavailable states rather than exposing testing manifests or labelling keyword
-fallback as AI.
+Visitor search over approved releases is now served by the station's signed
+library packs (installed from the manager, PR #28), not by this curator. The search
+adapter here stays restricted to private curator drafts.
 
 Export version paths, ZIP library transfers and batch spreadsheet imports are
 now fenced (batch originals must be staged under the device `imports` folder).
@@ -63,12 +59,10 @@ fetching every metadata value for that editor.
 
 ## Protected central library and downloads
 
-Record this as a future milestone: a protected central archive of authorised
-PDF versions, with authenticated per-device downloads when a Kuwala box
-reconnects. Hosting under `kuwala.space`, authentication and the sync design
-remain open decisions. Preserve offline operation and activate only verified,
-complete releases. See [the deferred requirements](OASIS_CENTRAL_LIBRARY_FUTURE.md).
-The current local Pi/Jetson setup remains the immediate priority.
+Superseded (18 Dec 2026): the protected central library and signed per-box pack
+downloads are built and run from kuwala-station (`central_library/`,
+`deploy/pack-installer/`). [The original requirements](OASIS_CENTRAL_LIBRARY_FUTURE.md)
+are kept for history.
 
 ## Existing parallel work
 
@@ -78,7 +72,8 @@ index queue delegates to the existing station maintenance commands in new draft
 directories. It does not add a second ingestion pipeline or activate a reader release.
 The [private device deployment process](OASIS_DEVICE_DEPLOYMENT.md) now supplies
 supervised operation, durable queued jobs, maintenance, backups and paired recovery.
-Remote management exposure, cancellation and resource scheduling remain follow-ups.
+Remote management runs behind Access at `/manage`, and curators can cancel a
+queued or running indexing job. Resource scheduling remains a follow-up.
 The adapter follows the station importer's shared limit, currently 128 PDFs in a reviewed snapshot.
 Larger index packages, scoped/incremental indexing and resource scheduling belong
 in that existing pipeline workstream; the paginated catalogue can browse more
