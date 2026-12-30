@@ -857,7 +857,7 @@ export default class GlobalState extends React.Component<GlobalStateProps, Globa
     }
 
     async build_version(version: LibraryVersion) {
-        return Axios.get(APP_URLS.LIBRARY_BUILD(version.id))
+        return Axios.post(APP_URLS.LIBRARY_BUILD(version.id))
     }
 
     async update_version(version: LibraryVersion, name?: string, number?: string, user?: User) {
@@ -905,7 +905,7 @@ export default class GlobalState extends React.Component<GlobalStateProps, Globa
     }
 
     async clone_version(version: LibraryVersion) {
-        await Axios.get(APP_URLS.LIBRARY_VERSION_CLONE(version.id))
+        await Axios.post(APP_URLS.LIBRARY_VERSION_CLONE(version.id))
         await this.refresh_library_versions()
         if (this.state.library_versions_api.current_version.id !== 0) {
             await this.refresh_current_directory()

@@ -301,6 +301,8 @@ class LibraryBuildUtil:
             identifier = self.version.version_number
             if not isinstance(identifier, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,159}', identifier):
                 raise ValidationError('Use a safe catalogue version identifier before exporting.')
+            from content_management.oasis_indexing import validate_export_sources
+            validate_export_sources(self.version)
             root = checked_directory(settings.BUILDS_ROOT, 'Library export root', create=True)
             build_path = str(checked_path(root / identifier, 'Library export directory'))
             if not os.path.isdir(build_path):

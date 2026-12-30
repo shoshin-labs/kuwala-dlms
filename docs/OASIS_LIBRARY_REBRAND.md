@@ -22,8 +22,8 @@ model. The independently runnable preview uses the pinned runtime described in
   upload/edit/replacement/deletion, multiple folder membership, original links and
   author/source/licence metadata creation. Uploads and memberships commit together;
   replacements preserve the document ID. Retained version/export screens live in
-  lazy **Advanced tools**. Default visitor requests cannot mutate data, including legacy
-  GET clone/export URL variants. Explicit curator mode is loopback development only.
+  lazy **Advanced tools**. Default visitor requests cannot mutate data, including the
+  clone/export URL variants, which accept POST only. Explicit curator mode is loopback development only.
 - Private draft indexing delegates to the existing station importer/vector commands
   in new UUID directories. Exact original/artifact hashes back PDF-text and semantic
   status. Reindex actions, durable job states, worker heartbeat and errors are real.

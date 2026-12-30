@@ -92,7 +92,7 @@ class CatalogueContractTests(TestCase):
             folder.logo_img = logo
             folder.save()
             folder.library_content.add(document)
-        response = self.client.get('/api/create_build/%s/' % self.version.id)
+        response = self.client.post('/api/create_build/%s/' % self.version.id)
         self.assertEqual(response.status_code, 200, response.content)
         build = Path(self.temp.name, 'builds', self.version.version_number)
         self.assertEqual(hashlib.sha256((build / 'content' / document.file_name).read_bytes()).digest(), hashlib.sha256(source).digest())
@@ -389,7 +389,7 @@ class OasisDocumentLifecycleTests(TestCase):
         self.assertIsNone(self.farming.logo_img)
         document = self.upload_document()
         self.assertEqual(set(self.version.metadata_types.values_list('id', flat=True)), {self.creator_type.id, self.source_type.id})
-        exported = self.client.get('/api/create_build/%s/' % self.version.id)
+        exported = self.client.post('/api/create_build/%s/' % self.version.id)
         self.assertEqual(exported.status_code, 200, exported.content)
         builds_root = Path(self.temp.name, 'builds')
         original_build = builds_root / self.version.version_number
@@ -402,7 +402,7 @@ class OasisDocumentLifecycleTests(TestCase):
         document.refresh_from_db()
         # A source edit does not silently rewrite an existing exported snapshot.
         self.assertEqual((original_build / 'content' / 'synthetic-managed.pdf').read_bytes(), self.source_bytes)
-        rebuilt = self.client.get('/api/create_build/%s/' % self.version.id)
+        rebuilt = self.client.post('/api/create_build/%s/' % self.version.id)
         self.assertEqual(rebuilt.status_code, 200, rebuilt.content)
         new_build = next(path for path in builds_root.iterdir() if path != original_build)
         self.assertEqual((new_build / 'content' / document.file_name).read_bytes(), self.replacement_bytes)

@@ -208,7 +208,9 @@ class ContentViewSet(StandardDataView, viewsets.ModelViewSet):
     def get_spreadsheet(self, request):
         output = io.BytesIO()
 
-        workbook = xlsxwriter.Workbook(output, {'remove_timezone': True})
+        workbook = xlsxwriter.Workbook(output, {
+            'remove_timezone': True, 'strings_to_formulas': False, 'strings_to_urls': False,
+        })
         worksheet = workbook.add_worksheet()
         
         content_fields = [
@@ -441,7 +443,7 @@ class LibraryVersionViewSet(StandardDataView, viewsets.ModelViewSet):
             many=True
         ).data)
 
-    @action(methods=['get'], detail=True)
+    @action(methods=['post'], detail=True)
     def clone(self, request, pk=None):
         if pk is None:
             return build_response(
@@ -675,7 +677,7 @@ class BulkAddView(views.APIView):
 
 class LibraryBuildView(views.APIView):
 
-    def get(self, request, *args, **kwargs):
+    def post(self, request, *args, **kwargs):
         version_id = int(kwargs['version_id'])
         build_util = LibraryBuildUtil(version_id)
         result = build_util.build_library()
@@ -688,6 +690,11 @@ class LibraryBuildView(views.APIView):
                 error=result.get("error")
             )
 
+def plain_cell(value):
+    """Keep a spreadsheet from running a typed value as a formula."""
+    return "'" + value if value.startswith(('=', '+', '-', '@', '\t', '\r')) else value
+
+
 @api_view(('GET',))
 # @staff_member_required
 def metadata_sheet(request, metadata_type):
@@ -695,10 +702,10 @@ def metadata_sheet(request, metadata_type):
     response['Content-Disposition'] = 'attachment; filename="{}.csv"'.format(metadata_type)
     
     writer = csv.writer(response)
-    writer.writerow([metadata_type])
+    writer.writerow([plain_cell(metadata_type)])
 
     for metadata in Metadata.objects.all().filter(type__name=metadata_type):
-        writer.writerow([metadata.name])
+        writer.writerow([plain_cell(metadata.name)])
     
     return response
 
