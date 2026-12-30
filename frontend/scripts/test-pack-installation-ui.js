@@ -135,6 +135,27 @@ test('one empty lane is normal when checking, a refused box is not', async () =>
   assert.equal(ui.nodes(ui.render(),node=>node.props?.role==='alert')[0].props.children,strings.packs_reason_access_refused);
 });
 
+for (const failure of ['answers unavailable', 'does not answer']) test(`a running job is still followed when a status read ${failure}`, async () => {
+  const down = () => { if (failure === 'does not answer') throw new Error('Synthetic outage'); return {configured:false, packs:[], blocked_reason:'Synthetic outage'}; };
+  let offline = false; const running = {...library('available'), job:{phase:'downloading', download_bytes:2000}};
+  const ui = harness(async url => offline ? down() : url.includes('lane=files') ? running : available);
+  await ui.open(); offline = true; ui.tick(); await ui.settle();
+  assert.equal(ui.nodes(ui.render(),node=>node.props?.role==='alert')[0].props.children,'Synthetic outage');
+  assert.equal(ui.button(strings.packs_refresh).props.disabled,true);
+  ui.tick(); await ui.settle(); offline = false; running.job = {phase:'active'};
+  ui.tick(); await ui.settle();
+  assert.equal(ui.nodes(ui.render(),node=>node.props?.role==='alert').length,0);
+  assert.equal(ui.button(strings.packs_refresh).props.disabled,false);
+});
+
+test('Kiwix bundles can be managed while the PDF installer is unavailable', async () => {
+  const {ui, calls} = box({configured:false, packs:[], blocked_reason:'Synthetic PDF outage'}, library('available'));
+  await ui.open(); assert.equal(text(ui,'Synthetic PDF outage'),1);
+  tick(ui, 0); tick(ui, 1); await ui.button(strings.packs_install).props.onClick(); await ui.settle();
+  assert.deepEqual(calls.map(call=>call.action),['files-install']);
+  assert.equal(ui.button(strings.packs_rollback).props.disabled,true);
+});
+
 test('unknown install outcome is checked without resubmitting the operation', async () => {
   let posted=0;
   const ui=harness(async (url,method) => {if(method==='POST'){posted++;throw new Error('Synthetic connection lost');}

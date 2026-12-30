@@ -68,6 +68,7 @@ export default function PackInstallation() {
   // The Kiwix step that follows once the PDFs are in place.
   const [next, setNext] = useState<object | null>(null);
   const sequence = useRef(0), detailSequence = useRef(0), mounted = useRef(true);
+  const known = useRef({packs: false, files: false});
   const busy = isBusy(packs) || isBusy(files) || !!next;
   useEffect(() => () => { mounted.current = false; sequence.current++; detailSequence.current++; }, []);
 
@@ -85,10 +86,17 @@ export default function PackInstallation() {
     const id = ++sequence.current;
     // Each lane answers for itself: one being unavailable must not hide the other.
     const [first, second] = await Promise.all([readAll("", "packs").catch(failure => failure),
-      readAll("lane=files&", "bundles").catch(() => ({configured: false, bundles: []}))]);
+      readAll("lane=files&", "bundles").catch(failure => failure)]);
     if (!mounted.current || id !== sequence.current) return;
-    if (first?.packs) { setPacks(first); setLoadError(""); } else setLoadError(explain(first));
-    setFiles(second?.configured && second.bundles ? second : undefined);
+    // A failed read keeps what was last seen, so a running job is still
+    // followed. A lane that never answered is simply not there.
+    let problem = "";
+    if (second?.configured && second.bundles) { known.current.files = true; setFiles(second); }
+    else if (known.current.files) problem = second?.blocked_reason || explain(second);
+    if (first?.configured && first.packs) { known.current.packs = true; setPacks(first); }
+    else if (known.current.packs || !first?.packs) problem = first?.blocked_reason || explain(first);
+    else setPacks(first);
+    setLoadError(problem);
   }
   useEffect(() => {
     if (!open) return;
@@ -181,9 +189,9 @@ export default function PackInstallation() {
       <button className="manager-button" disabled={working || busy} onClick={refresh}>{working ? s("packs_checking") : s("packs_refresh")}</button>
       {(error || loadError) && <p role="alert">{error || loadError}</p>}
       {packs?.configured === false && <p>{packs.blocked_reason}</p>}
-      {packs?.configured && <>
-        <p>{s("packs_space")}: {bytes(packs.free_bytes)}{packs.checked_at ? ` · ${s("packs_checked")} ${new Date(packs.checked_at * 1000).toLocaleString()}` : ""}</p>
-        {progress(packs, s("packs_pdfs"), packs.received_bytes)}
+      {(packs?.configured || files) && <>
+        <p>{s("packs_space")}: {bytes(packs?.free_bytes ?? files?.free_bytes)}{packs?.checked_at ? ` · ${s("packs_checked")} ${new Date(packs.checked_at * 1000).toLocaleString()}` : ""}</p>
+        {progress(packs, s("packs_pdfs"), packs?.received_bytes)}
         {progress(files, s("packs_kiwix"), files?.job?.received_bytes)}
         {!rows.length && <p>{s("packs_no_results")}</p>}
         <ul className="manager-pack-list">{rows.map(row => {
@@ -197,7 +205,7 @@ export default function PackInstallation() {
             {row.state === "withdrawn" && <p>{s("packs_withdrawn_notice")}</p>}
             <div className="manager-pack-actions">
               {(row.pack || row.files) && <button className="manager-text-button" onClick={() => showDetail(row)}>{s("packs_review")}</button>}
-              {row.state !== "available" && removing !== row.id && <button className="manager-text-button" disabled={working || busy || !packs.publication_sha256 && !!row.installed}
+              {row.state !== "available" && removing !== row.id && <button className="manager-text-button" disabled={working || busy || !packs?.publication_sha256 && !!row.installed}
                 onClick={() => setRemoving(row.id)}>{s("packs_remove")}</button>}
             </div>
             {removing === row.id && <div className="manager-pack-review"><p>{s("packs_remove_notice", {title: row.title})}</p>
@@ -222,8 +230,8 @@ export default function PackInstallation() {
         {selected.size > 0 && <p><label><input type="checkbox" checked={accepted} disabled={working || busy} onChange={event => setAccepted(event.target.checked)} /> {s("packs_install_notice")}</label></p>}
         <div className="manager-pack-actions">
           <button className="manager-button manager-button-primary" disabled={working || busy || !accepted || !selected.size} onClick={install}>{s("packs_install")}</button>
-          <button className="manager-button" disabled={working || busy || !packs.rollback_available}
-            onClick={() => send({action: "rollback", expected_current: packs.current, request_id: requestId("rollback")})}>{s("packs_rollback")}</button>
+          <button className="manager-button" disabled={working || busy || !packs?.rollback_available}
+            onClick={() => send({action: "rollback", expected_current: packs?.current, request_id: requestId("rollback")})}>{s("packs_rollback")}</button>
           {files?.rollback_available && <button className="manager-button" disabled={working || busy}
             onClick={() => send({action: "files-rollback", job_id: files.job?.id, request_id: requestId("files-rollback")})}>{s("packs_rollback_files")}</button>}
           <a href="https://oasis.kuwala.space/" target="_blank" rel="noopener noreferrer">{s("packs_open_oasis")}</a>
