@@ -1034,3 +1034,6 @@
 .manager-pack-actions, .manager-pack-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 1rem 0; }
 .manager-pack-review { padding: 1rem; border: 1px solid var(--manager-border, #bdc9d3); margin: 1rem 0; }
 .manager-packs input[type=checkbox] { width: 1.1rem; height: 1.1rem; vertical-align: middle; margin-right: .4rem; }
+.manager-pack-state { display: inline-block; margin-left: .5rem; padding: .1rem .5rem; border: 1px solid var(--manager-border, #bdc9d3); border-radius: 1rem; font-size: .85rem; }
+.manager-pack-state.is-installed { font-weight: 600; }
+.manager-pack-state.is-update, .manager-pack-state.is-partly, .manager-pack-state.is-withdrawn { border-style: dashed; font-weight: 600; }

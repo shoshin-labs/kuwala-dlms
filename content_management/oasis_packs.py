@@ -2,6 +2,7 @@
 import json
 import os
 import pwd
+import re
 import socket
 import stat
 import struct
@@ -14,6 +15,23 @@ from content_management.standardize_format import build_response
 
 SOCKET = '/run/oasis-pack-installer/control.sock'
 MAX_RESPONSE = 256 * 1024
+
+
+# Each command with exactly the fields it may carry.
+COMMANDS = {
+    'refresh': ({'action'},),
+    'install': ({'action', 'pack_ids', 'publication_sha256', 'request_id'},
+                {'action', 'pack_ids', 'remove_pack_ids', 'publication_sha256', 'request_id'}),
+    'rollback': ({'action', 'expected_current', 'request_id'},),
+    'files-refresh': ({'action'},),
+    'files-install': ({'action', 'bundle_ids', 'publication_sha256', 'request_id'},),
+    'files-remove': ({'action', 'bundle_ids', 'publication_sha256', 'request_id'},),
+    'files-rollback': ({'action', 'job_id', 'request_id'},),
+}
+
+
+class Refused(ValueError):
+    """The installer answered with a fixed reason code, which the page explains."""
 
 
 def control(command):
@@ -45,9 +63,13 @@ def control(command):
                 if len(result) > MAX_RESPONSE:
                     raise ValueError('Pack result exceeds its bounded page size.')
         value = json.loads(result)
+        if type(value) is dict and value.get('success') is False and re.fullmatch(r'[a-z_]{1,40}', str(value.get('reason', ''))):
+            raise Refused('pack:' + value['reason'])
         if type(value) is not dict or value.get('success') is not True:
             raise ValueError('The pack operation could not complete. Refresh packs and check the current installation status.')
         return value['data']
+    except Refused:
+        raise
     except (OSError, KeyError, ValueError, TypeError):
         raise ValueError('Pack installation is unavailable. Existing books remain available; check the local installer service.') from None
 
@@ -56,7 +78,7 @@ def control(command):
 @permission_classes([PrivateCuratorAccess])
 def packs(request):
     if request.method == 'GET':
-        if set(request.query_params) - {'page', 'pack_id'}:
+        if set(request.query_params) - {'page', 'pack_id', 'lane'} or request.query_params.get('lane', 'files') != 'files':
             raise ValidationError('Choose a pack or a bounded page.')
         try:
             page = int(request.query_params.get('page', '1'))
@@ -65,15 +87,13 @@ def packs(request):
             else:
                 if not 1 <= page <= 8:
                     raise ValueError('Choose a page from 1 to 8.')
-                command = {'action': 'catalogue', 'page': page}
+                command = {'action': 'files-status' if 'lane' in request.query_params else 'catalogue', 'page': page}
         except ValueError as error:
             raise ValidationError(str(error))
     else:
         command = request.data
-        allowed = ({'action'}, {'action', 'pack_ids', 'publication_sha256', 'request_id'},
-                   {'action', 'expected_current', 'request_id'})
-        if type(command) is not dict or set(command) not in allowed or command.get('action') not in {'refresh', 'install', 'rollback'}:
-            raise ValidationError('Choose refresh, install or rollback with its exact reviewed parameters.')
+        if type(command) is not dict or set(command) not in COMMANDS.get(str(command.get('action')), ()):
+            raise ValidationError('Choose a bundle command with its exact reviewed parameters.')
     try:
         return build_response(control(command))
     except ValueError as error:
