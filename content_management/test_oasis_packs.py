@@ -39,6 +39,45 @@ class PackControlTests(TestCase):
         self.assertEqual(response.status_code, 200, response.content)
         control.assert_called_with(body)
 
+    @patch('content_management.oasis_packs.control', return_value={'configured': True, 'bundles': []})
+    def test_removal_and_kiwix_commands_pass_with_their_exact_fields_only(self, control):
+        token = self.sign_in()
+        self.assertEqual(self.client.get('/api/oasis/packs/?lane=files&page=2').status_code, 200)
+        control.assert_called_with({'action': 'files-status', 'page': 2})
+        self.assertEqual(self.client.get('/api/oasis/packs/?lane=other').status_code, 400)
+        common = {'publication_sha256': 'a' * 64, 'request_id': 'fixture'}
+        for body in ({'action': 'install', 'pack_ids': [], 'remove_pack_ids': ['water'], **common}, {'action': 'files-refresh'},
+                {'action': 'files-install', 'bundle_ids': ['water'], **common}, {'action': 'files-remove', 'bundle_ids': ['water'], **common},
+                {'action': 'files-rollback', 'job_id': 'b' * 32, 'request_id': 'fixture'}):
+            self.assertEqual(self.client.post('/api/oasis/packs/', body, format='json', HTTP_X_CSRFTOKEN=token).status_code, 200, body)
+            control.assert_called_with(body)
+        control.reset_mock()
+        for body in ({'action': 'files-install', 'pack_ids': ['water'], **common}, {'action': 'refresh', 'request_id': 'x'}, {'action': ['refresh']}):
+            self.assertEqual(self.client.post('/api/oasis/packs/', body, format='json', HTTP_X_CSRFTOKEN=token).status_code, 400, body)
+        control.assert_not_called()
+
+    def test_the_installer_reason_code_reaches_the_page_and_other_text_does_not(self):
+        import json, os, socket, tempfile, threading
+        from unittest.mock import Mock
+        from content_management import oasis_packs as module
+        def answer(value):
+            path = os.path.join(tempfile.mkdtemp(), 's')
+            server = socket.socket(socket.AF_UNIX); server.bind(path); server.listen(1)
+            def serve():
+                connection, _ = server.accept(); connection.recv(4096)
+                connection.sendall(json.dumps(value).encode() + b'\n'); connection.close(); server.close()
+            threading.Thread(target=serve, daemon=True).start()
+            me, real = os.getuid(), os.lstat
+            def lstat(target):
+                info = real(target)
+                return Mock(st_mode=(info.st_mode & ~0o777) | (0o660 if target == path else 0o755), st_uid=me if target == path else 0)
+            with patch.object(module, 'SOCKET', path), patch.object(module.os, 'lstat', lstat), \
+                    patch.object(module.pwd, 'getpwnam', return_value=Mock(pw_uid=me)):
+                return module.control({'action': 'refresh'})
+        self.assertEqual(answer({'success': True, 'data': {'packs': []}}), {'packs': []})
+        with self.assertRaisesMessage(ValueError, 'pack:access_refused'): answer({'success': False, 'reason': 'access_refused', 'error': 'x'})
+        with self.assertRaisesMessage(ValueError, 'Existing books remain available'): answer({'success': False, 'reason': '/private/path', 'error': 'x'})
+
     @patch('content_management.oasis_packs.control')
     def test_csrf_and_cross_origin_write_rejected_before_socket(self, control):
         token = self.sign_in()
