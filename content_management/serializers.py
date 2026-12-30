@@ -13,7 +13,9 @@ class ContentSerializer(ModelSerializer):
         fields = ('id', 'file_name', 'content_file', 'title', 'display_title', 'description', 'modified_on', 'copyright_notes',
                   'rights_statement', 'published_date', 'active', 'metadata', 'additional_notes', 'metadata_info',
                   "published_year", "filesize", "reviewed_on", 'duplicatable')
-        read_only_fields = ('modified_on',)
+        # The stored upload decides its name and size. An export copies files by
+        # this name, so a request must never set it.
+        read_only_fields = ('modified_on', 'file_name', 'filesize')
 
     def create(self, validated_data):
         validated_data['modified_on'] = timezone.now()

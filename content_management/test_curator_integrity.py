@@ -1,7 +1,9 @@
 """Regressions for authoring data loss, spreadsheet flags and legacy exports."""
+import io
 import json
 from pathlib import Path
 import tempfile
+import zipfile
 from unittest.mock import patch
 
 from django.core.files.base import ContentFile
@@ -166,7 +168,7 @@ class CuratorIntegrityTests(TestCase):
             with self.subTest(number=number):
                 self.version.version_number = number
                 self.version.save()
-                response = self.client.get('/api/create_build/%s/' % self.version.pk)
+                response = self.client.post('/api/create_build/%s/' % self.version.pk)
                 self.assertEqual(response.status_code, 400, response.content)
                 self.assertFalse(escape.exists())
                 self.assertFalse((self.root / 'builds').exists())
@@ -177,12 +179,53 @@ class CuratorIntegrityTests(TestCase):
         builds = self.root / 'builds'
         builds.mkdir()
         (builds / self.version.version_number).symlink_to(target, target_is_directory=True)
-        self.assertEqual(self.client.get('/api/create_build/%s/' % self.version.pk).status_code, 400)
+        self.assertEqual(self.client.post('/api/create_build/%s/' % self.version.pk).status_code, 400)
         (builds / self.version.version_number).unlink()
         builds.rmdir()
         builds.symlink_to(target, target_is_directory=True)
-        self.assertEqual(self.client.get('/api/create_build/%s/' % self.version.pk).status_code, 400)
+        self.assertEqual(self.client.post('/api/create_build/%s/' % self.version.pk).status_code, 400)
         self.assertEqual(list(target.iterdir()), [])
+
+    def test_a_request_cannot_choose_which_file_an_export_copies(self):
+        self.document.refresh_from_db()
+        secret = self.root / 'secret.key'
+        secret.write_text('synthetic secret')
+        before = (self.document.file_name, self.document.filesize)
+        response = self.client.patch('/api/contents/%s/' % self.document.pk,
+                                     {'file_name': str(secret), 'filesize': 1, 'title': 'Renamed'}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.document.refresh_from_db()
+        self.assertEqual((self.document.file_name, self.document.filesize), before)
+        self.assertEqual(self.document.title, 'Renamed')
+        for name in (str(secret), '../../secret.key'):
+            with self.subTest(name=name):
+                Content.objects.filter(pk=self.document.pk).update(file_name=name)
+                self.assertEqual(self.client.post('/api/create_build/%s/' % self.version.pk).status_code, 400)
+                self.assertFalse((self.root / 'builds').exists())
+
+    def test_copying_and_exporting_a_version_need_a_csrf_checked_request(self):
+        browser = APIClient(enforce_csrf_checks=True)
+        for path in ('/api/create_build/%s/', '/api/library_versions/%s/clone/'):
+            with self.subTest(path=path):
+                self.assertEqual(browser.get(path % self.version.pk).status_code, 405)
+                self.assertEqual(browser.post(path % self.version.pk).status_code, 403)
+        self.assertEqual(LibraryVersion.objects.count(), 1)
+        self.assertFalse((self.root / 'builds').exists())
+        self.assertEqual(self.client.post('/api/library_versions/%s/clone/' % self.version.pk).status_code, 200)
+        self.assertEqual(LibraryVersion.objects.count(), 2)
+
+    def test_spreadsheets_hold_typed_text_and_never_formulas(self):
+        self.document.title = '=1+1'
+        self.document.save()
+        Metadata.objects.create(type=self.kind, name='=1+1')
+        workbook = self.client.get('/api/contents/get_spreadsheet/')
+        self.assertEqual(workbook.status_code, 200)
+        with zipfile.ZipFile(io.BytesIO(b''.join(workbook) )) as archive:
+            self.assertNotIn(b'<f>', archive.read('xl/worksheets/sheet1.xml'))
+            self.assertIn(b'=1+1', archive.read('xl/sharedStrings.xml'))
+        rows = self.client.get('/api/spreadsheet/metadata/Keywords').content.decode().splitlines()
+        self.assertIn("'=1+1", rows)
+        self.assertIn('original metadata', rows)
 
     def test_copyright_notes_filter_returns_matching_documents_and_an_empty_result(self):
         match = self.client.get('/api/contents/', {'copyright_notes': 'Original credit'})

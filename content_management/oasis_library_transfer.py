@@ -39,6 +39,7 @@ MAX_EXPANDED_BYTES = 512 * 1024 * 1024
 MAX_DOCUMENTS = 512
 MAX_FOLDERS = 512
 MAX_MANIFEST_BYTES = 4 * 1024 * 1024
+MAX_ZIP_LISTING_BYTES = 1024 * 1024
 MAX_METADATA_VALUES = 8192
 MAX_DEPTH = 64
 CHUNK = 65536
@@ -233,6 +234,28 @@ def library_name_conflict(version, library_name):
     return any(name.strip().casefold() == candidate for name in names)
 
 
+def check_zip_listing(upload):
+    """Refuse an oversized ZIP file list before zipfile reads all of it into memory.
+
+    Bound the list's size in bytes; the entry count beside it is only a claim.
+    A library bundle never needs a trailing comment or the ZIP64 extension, so
+    refusing both leaves one unambiguous end record to read.
+    """
+    upload.seek(0, os.SEEK_END)
+    size = upload.tell()
+    if size < 22:
+        invalid('Choose an ordinary ZIP library bundle.')
+    upload.seek(size - 22)
+    record = upload.read(22)
+    upload.seek(max(0, size - 42))
+    zip64 = size >= 42 and upload.read(4) == b'PK\x06\x07'
+    if len(record) != 22 or record[:4] != b'PK\x05\x06' or record[20:] != b'\x00\x00' or zip64:
+        invalid('Choose an ordinary ZIP library bundle.')
+    if int.from_bytes(record[12:16], 'little') > MAX_ZIP_LISTING_BYTES:
+        invalid('The ZIP contains too many entries.')
+    upload.seek(0)
+
+
 class InspectedBundle:
     def __init__(self, upload):
         self.temporary = tempfile.TemporaryDirectory(prefix='oasis-library-inspect-')
@@ -251,7 +274,7 @@ class InspectedBundle:
                     invalid('Choose a library ZIP of at most 256 MiB.')
                 digest.update(chunk)
             self.sha256 = digest.hexdigest()
-            upload.seek(0)
+            check_zip_listing(upload)
             with zipfile.ZipFile(upload) as archive:
                 entries = archive.infolist()
                 if len(entries) > MAX_DOCUMENTS + 1:

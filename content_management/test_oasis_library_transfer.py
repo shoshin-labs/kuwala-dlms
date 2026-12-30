@@ -275,6 +275,17 @@ class OasisLibraryTransferTests(TestCase):
         self.assertEqual(Content.objects.count(), len(self.original_rows))
         self.assertEqual({path.name: path.read_bytes() for path in self.contents.iterdir()}, self.original_files)
 
+    def test_oversized_zip_file_list_is_refused_before_it_is_read(self):
+        padded = zipped(self.manifest, self.originals, extra=[('x' * 60000 + str(n), b'') for n in range(20)])
+        listing = int.from_bytes(padded[-10:-6], 'little')
+        self.assertGreater(listing, 1024 * 1024)
+        understated = padded[:-14] + b'\x01\x00\x01\x00' + padded[-10:]
+        zip64 = self.bundle_bytes[:-22] + b'PK\x06\x07' + bytes(16) + self.bundle_bytes[-22:]
+        commented = self.bundle_bytes[:-2] + b'\x01\x00x'
+        with patch('content_management.oasis_library_transfer.zipfile.ZipFile', side_effect=AssertionError('read')):
+            for value in (padded, understated, zip64, commented, b'PK\x03\x04'):
+                self.assertEqual(self.request_import(value, dry_run=True).status_code, 400)
+
     def test_duplicate_symlink_directory_and_corrupt_deflate_entries_rejected(self):
         link = zipfile.ZipInfo('documents/link.pdf'); link.external_attr = (stat.S_IFLNK | 0o777) << 16
         directory = zipfile.ZipInfo('documents/'); directory.external_attr = (stat.S_IFDIR | 0o700) << 16

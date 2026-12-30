@@ -27,7 +27,7 @@ function adapter(axios) {
 
 test('copying a version from the unopened list never loads the nonexistent version zero', async () => {
   const calls = [];
-  const api = adapter({get: async url => calls.push(url)});
+  const api = adapter({post: async url => calls.push(url)});
   api.state = {library_versions_api: {current_version: {id: 0}}};
   api.refresh_library_versions = async () => calls.push('list');
   for (const name of ['refresh_current_directory', 'refresh_folders_in_current_version', 'refresh_modules_in_current_version']) {

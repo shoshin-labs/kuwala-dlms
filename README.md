@@ -58,7 +58,8 @@ stop that preview and explicitly start private curator mode:
 Choose **Manage libraries** or open
 **http://127.0.0.1:8790/?workspace=curator&tab=contents**. This is a development
 restriction, not a new authentication scheme. Visitor mode denies writes,
-including upstream GET export/clone actions and their format-suffixed variants.
+including the export and clone actions and their format-suffixed variants. Export
+and clone accept POST only, so every change needs a CSRF token.
 Preview curator writes require explicit enablement and a loopback peer. Do not
 publish or proxy this development preview onto LAN, tailnet or internet: a
 proxy’s loopback peer is not end-user authentication. The separate device runtime
