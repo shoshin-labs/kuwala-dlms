@@ -55,7 +55,8 @@ try:
         raise ValueError('Device data root must be private to its operator account (mode 0700).')
     for relative in ('media/contents', 'builds', 'imports', 'indexing/jobs', 'logs'):
         checked_directory(DEVICE_DATA_ROOT / relative, 'Device state directory', create=True)
-    for filename in ('catalogue.sqlite3', 'catalogue.sqlite3-wal', 'catalogue.sqlite3-shm', 'catalogue.sqlite3-journal', 'logs/device.log'):
+    for filename in ('catalogue.sqlite3', 'catalogue.sqlite3-wal', 'catalogue.sqlite3-shm', 'catalogue.sqlite3-journal', 'logs/device.log',
+                     'sign-in-limits.json'):
         path = checked_path(DEVICE_DATA_ROOT / filename, 'Device state file')
         if path.exists() and not path.is_file():
             raise ValueError('Device state file must be a regular file.')
@@ -141,6 +142,8 @@ OASIS_SYNTHETIC_FIXTURES = False
 OASIS_LOOPBACK_ONLY = True
 OASIS_REQUIRE_CURATOR_AUTH = True
 LOGIN_URL = 'oasis-login'
+# Shared by the Gunicorn workers; disposable, so it is not part of backups.
+OASIS_LOGIN_LIMIT_FILE = str(DEVICE_DATA_ROOT / 'sign-in-limits.json')
 LOGIN_REDIRECT_URL = OASIS_DEVICE_BASE_PATH + '/?workspace=curator&tab=contents'
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},

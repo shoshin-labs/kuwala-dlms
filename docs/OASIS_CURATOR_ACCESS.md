@@ -40,6 +40,21 @@ staff session. The exceptions are local static files, the login form and
 `/healthz`, which returns only readiness and the requirement to authenticate.
 Anonymous APIs return an empty error envelope, with no catalogue or job data.
 
+## Wrong passwords
+
+After five wrong passwords for an account, the next attempt has to wait up to
+30 seconds, and one more becomes available every 30 seconds. There is no longer
+lockout, and trying during the wait does not extend it. Each entrance (SSH,
+Tailscale and the public hostname) is counted separately, with a wider limit of
+20 attempts, then one every five seconds, across all accounts.
+
+A browser that has signed in before keeps its own allowance for 180 days, or
+until the password changes, so other people's guesses do not hold it up. If
+someone keeps guessing while you sign in from a new browser, you may have to
+retry; use a browser you have used before, or the SSH address above. Counts are
+kept in `sign-in-limits.json` in the private data directory. It holds no
+usernames or passwords and is safe to delete.
+
 ## Optional private phone access
 
 Use a separate private Tailscale Serve listener. The visitor gateway on HTTPS

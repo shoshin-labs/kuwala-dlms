@@ -51,6 +51,7 @@ jobs:
           content_management.test_device_runtime
           content_management.test_curator_request_security
           content_management.test_curator_auth
+          content_management.test_login_limit
           content_management.test_manage_prefix
           content_management.test_document_saved_at
           content_management.test_curator_integrity
