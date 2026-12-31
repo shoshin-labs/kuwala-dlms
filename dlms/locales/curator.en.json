@@ -5,6 +5,7 @@
   "username": "Username",
   "password": "Password",
   "sign_in": "Sign in",
+  "too_many_attempts": "Too many sign-in attempts with a wrong password. Wait {seconds} seconds, then try again.",
   "logout": "Sign out",
   "change_password": "Change password",
   "password_intro": "Enter your current password, then choose your new password.",

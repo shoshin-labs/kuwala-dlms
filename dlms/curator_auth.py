@@ -7,11 +7,13 @@ from urllib.parse import unquote, urlsplit
 from django.conf import settings
 from django.contrib.admin.forms import AdminAuthenticationForm
 from django.contrib.auth.views import LoginView, LogoutView, PasswordChangeView, PasswordChangeDoneView, redirect_to_login
+from django.core.exceptions import ValidationError
 from django.http import JsonResponse
 from django.urls import reverse_lazy
 from django.views.decorators.http import require_safe
 from django.views.generic import TemplateView
 
+from dlms import login_limit
 from dlms.preview_middleware import PrivatePreviewMiddleware, is_loopback_request
 
 
@@ -99,9 +101,40 @@ class CuratorContext:
         return context
 
 
+class CuratorAuthenticationForm(AdminAuthenticationForm):
+    """Check the sign-in limit before doing any password work."""
+    retry_after = 0
+
+    def clean(self):
+        username = self.cleaned_data.get('username')
+        if username is None or not self.cleaned_data.get('password'):
+            return super().clean()
+        keys = login_limit.attempt_keys(self.request, username)
+        # Taken before checking, so simultaneous guesses cannot share an attempt.
+        self.retry_after = login_limit.take(keys)
+        if self.retry_after:
+            raise ValidationError(curator_ui()['too_many_attempts'].format(seconds=self.retry_after),
+                                  code='too_many_attempts')
+        cleaned = super().clean()
+        login_limit.give_back(keys)
+        return cleaned
+
+
 class CuratorLoginView(CuratorContext, LoginView):
     template_name = 'curator/login.html'
-    authentication_form = AdminAuthenticationForm
+    authentication_form = CuratorAuthenticationForm
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        login_limit.remember_browser(self.request, response, form.get_user())
+        return response
+
+    def form_invalid(self, form):
+        response = super().form_invalid(form)
+        if form.retry_after:
+            response.status_code = 429
+            response['Retry-After'] = str(form.retry_after)
+        return response
 
     def get_success_url(self):
         target = super().get_success_url()
@@ -122,6 +155,11 @@ class CuratorLogoutView(LogoutView):
 class CuratorPasswordChangeView(CuratorContext, PasswordChangeView):
     template_name = 'curator/password_change.html'
     success_url = reverse_lazy('oasis-password-change-done')
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        login_limit.remember_browser(self.request, response, form.user)
+        return response
 
 
 class CuratorPasswordChangeDoneView(CuratorContext, PasswordChangeDoneView):
